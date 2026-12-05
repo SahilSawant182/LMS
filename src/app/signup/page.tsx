@@ -21,6 +21,16 @@ const ROLES = [
   }
 ];
 
+const isValidEmail = (value: string) => {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes("..") || trimmed.includes(".@") || trimmed.startsWith(".")) {
+    return false;
+  }
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed);
+};
+
+const isValidMobile = (value: string) => /^\d{10}$/.test(value);
+
 export default function SignupPage() {
   const router = useRouter();
   const [firstName, setFirstName] = useState("");
@@ -56,6 +66,9 @@ export default function SignupPage() {
   const [emailMsg, setEmailMsg] = useState({ text: "", type: "" });
   const [mobileMsg, setMobileMsg] = useState({ text: "", type: "" });
 
+  const isEmailValid = isValidEmail(email);
+  const isMobileValid = isValidMobile(mobileNo);
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       document.body.classList.remove("has-sidebar");
@@ -80,14 +93,20 @@ export default function SignupPage() {
   }, [mobileResendTimer]);
 
   const handleSendEmailOtp = async () => {
-    if (!email) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
       setEmailMsg({ text: "Please enter email first", type: "error" });
+      return;
+    }
+    if (!isValidEmail(trimmedEmail)) {
+      setEmailMsg({ text: "Please enter a valid email address (e.g. student@example.com)", type: "error" });
       return;
     }
     setSendingEmailOtp(true);
     setEmailMsg({ text: "", type: "" });
     try {
-      await sendEmailOtp({ email });
+      await sendEmailOtp({ email: trimmedEmail });
+      setEmail(trimmedEmail);
       setEmailOtpSent(true);
       setEmailResendTimer(60);
       setEmailMsg({ text: "OTP sent successfully", type: "success" });
@@ -107,7 +126,7 @@ export default function SignupPage() {
     setVerifyingEmailOtp(true);
     setEmailMsg({ text: "", type: "" });
     try {
-      await validateEmailOtp({ email, otp: emailOtp });
+      await validateEmailOtp({ email: email.trim(), otp: emailOtp.trim() });
       setEmailVerified(true);
       setEmailMsg({ text: "OTP verified successfully", type: "success" });
     } catch (err: any) {
@@ -121,6 +140,10 @@ export default function SignupPage() {
   const handleSendMobileOtp = async () => {
     if (!mobileNo) {
       setMobileMsg({ text: "Please enter mobile number first", type: "error" });
+      return;
+    }
+    if (!isValidMobile(mobileNo)) {
+      setMobileMsg({ text: "Mobile number must be 10 digits", type: "error" });
       return;
     }
     setSendingMobileOtp(true);
@@ -146,7 +169,7 @@ export default function SignupPage() {
     setVerifyingMobileOtp(true);
     setMobileMsg({ text: "", type: "" });
     try {
-      await validateMobileOtp({ mobile_no: mobileNo, otp: mobileOtp });
+      await validateMobileOtp({ mobile_no: mobileNo, otp: mobileOtp.trim() });
       setMobileVerified(true);
       setMobileMsg({ text: "OTP verified successfully", type: "success" });
     } catch (err: any) {
@@ -161,6 +184,19 @@ export default function SignupPage() {
     e.preventDefault();
     setLoading(true);
     setError("");
+
+    const trimmedEmail = email.trim();
+    if (!isValidEmail(trimmedEmail)) {
+      setError("Please enter a valid email address.");
+      setLoading(false);
+      return;
+    }
+
+    if (!isValidMobile(mobileNo)) {
+      setError("Mobile number must be exactly 10 digits.");
+      setLoading(false);
+      return;
+    }
 
     if (!emailVerified) {
       setError("Please verify your email address before signing up.");
@@ -204,7 +240,7 @@ export default function SignupPage() {
       const payload = {
         first_name: firstName,
         last_name: lastName,
-        email,
+        email: trimmedEmail,
         mobile_no: mobileNo,
         password,
         role: [
@@ -349,10 +385,25 @@ export default function SignupPage() {
                     name="email"
                     type="email"
                     autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     required
                     disabled={emailVerified || emailOtpSent}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (emailMsg.type === "error") setEmailMsg({ text: "", type: "" });
+                    }}
+                    onBlur={() => {
+                      if (email.trim() && !isEmailValid && !emailOtpSent && !emailVerified) {
+                        setEmailMsg({
+                          text: "Please enter a valid email address (e.g. student@example.com)",
+                          type: "error",
+                        });
+                      }
+                    }}
+                    aria-invalid={emailMsg.type === "error" ? "true" : "false"}
                     placeholder="student@example.com"
                     className="appearance-none block w-full px-3.5 py-2 border border-slate-300 rounded-xl shadow-sm placeholder-slate-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white text-slate-900 transition-all duration-200 disabled:bg-slate-100 disabled:text-slate-500"
                   />
@@ -363,7 +414,12 @@ export default function SignupPage() {
                   )}
                 </div>
                 {!emailVerified && !emailOtpSent && (
-                  <button type="button" onClick={handleSendEmailOtp} disabled={sendingEmailOtp} className="whitespace-nowrap px-4 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold hover:bg-indigo-100 hover:border-indigo-300 focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 transition-all">
+                  <button
+                    type="button"
+                    onClick={handleSendEmailOtp}
+                    disabled={sendingEmailOtp || !isEmailValid}
+                    className="whitespace-nowrap px-4 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold hover:bg-indigo-100 hover:border-indigo-300 focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-all"
+                  >
                     {sendingEmailOtp ? "Sending..." : "Get OTP"}
                   </button>
                 )}
@@ -377,6 +433,8 @@ export default function SignupPage() {
                 <div className="mt-1.5 flex gap-2">
                   <input
                     type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     value={emailOtp}
                     onChange={(e) => setEmailOtp(e.target.value)}
                     placeholder="Enter Email OTP"
@@ -389,7 +447,12 @@ export default function SignupPage() {
               )}
               {emailOtpSent && !emailVerified && emailResendTimer === 0 && (
                 <div className="mt-1 text-right">
-                  <button type="button" onClick={handleSendEmailOtp} className="text-xs text-indigo-600 hover:text-indigo-800 font-medium">
+                  <button
+                    type="button"
+                    onClick={handleSendEmailOtp}
+                    disabled={sendingEmailOtp || !isEmailValid}
+                    className="text-xs text-indigo-600 hover:text-indigo-800 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
                     Resend OTP
                   </button>
                 </div>
@@ -413,15 +476,29 @@ export default function SignupPage() {
                   <input
                     id="mobileNo"
                     name="mobileNo"
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    minLength={10}
                     maxLength={10}
+                    pattern="[0-9]{10}"
                     required
                     disabled={mobileVerified || mobileOtpSent}
                     value={mobileNo}
                     onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '');
-                      if (val.length <= 10) setMobileNo(val);
+                      const val = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      setMobileNo(val);
+                      if (mobileMsg.type === "error") setMobileMsg({ text: "", type: "" });
                     }}
+                    onBlur={() => {
+                      if (mobileNo && !isMobileValid && !mobileOtpSent && !mobileVerified) {
+                        setMobileMsg({
+                          text: "Mobile number must be 10 digits",
+                          type: "error",
+                        });
+                      }
+                    }}
+                    aria-invalid={mobileMsg.type === "error" ? "true" : "false"}
                     placeholder="e.g. 8767601473"
                     className="appearance-none block w-full px-3.5 py-2 border border-slate-300 rounded-xl shadow-sm placeholder-slate-400 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white text-slate-900 transition-all duration-200 disabled:bg-slate-100 disabled:text-slate-500"
                   />
@@ -432,7 +509,12 @@ export default function SignupPage() {
                   )}
                 </div>
                 {!mobileVerified && !mobileOtpSent && (
-                  <button type="button" onClick={handleSendMobileOtp} disabled={sendingMobileOtp} className="whitespace-nowrap px-4 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold hover:bg-indigo-100 hover:border-indigo-300 focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 transition-all">
+                  <button
+                    type="button"
+                    onClick={handleSendMobileOtp}
+                    disabled={sendingMobileOtp || !isMobileValid}
+                    className="whitespace-nowrap px-4 py-2 bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold hover:bg-indigo-100 hover:border-indigo-300 focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-all"
+                  >
                     {sendingMobileOtp ? "Sending..." : "Get OTP"}
                   </button>
                 )}
@@ -446,6 +528,8 @@ export default function SignupPage() {
                 <div className="mt-1.5 flex gap-2">
                   <input
                     type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     value={mobileOtp}
                     onChange={(e) => setMobileOtp(e.target.value)}
                     placeholder="Enter Mobile OTP"
@@ -458,7 +542,12 @@ export default function SignupPage() {
               )}
               {mobileOtpSent && !mobileVerified && mobileResendTimer === 0 && (
                 <div className="mt-1 text-right">
-                  <button type="button" onClick={handleSendMobileOtp} className="text-xs text-indigo-600 hover:text-indigo-800 font-medium">
+                  <button
+                    type="button"
+                    onClick={handleSendMobileOtp}
+                    disabled={sendingMobileOtp || !isMobileValid}
+                    className="text-xs text-indigo-600 hover:text-indigo-800 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
                     Resend OTP
                   </button>
                 </div>
